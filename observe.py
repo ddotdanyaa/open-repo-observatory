@@ -61,7 +61,7 @@ def inventory(repo,sha,gitdir):
     if git('rev-parse','HEAD').decode().strip()!=sha:
         raise ValueError('wrong source SHA')
     records={}
-    for row in git('ls-tree','-rz','HEAD').split(b'\0'):
+    for row in git('ls-tree','-rz',sha).split(b'\0'):
         if not row:
             continue
         meta,filename=row.split(b'\t',1)
