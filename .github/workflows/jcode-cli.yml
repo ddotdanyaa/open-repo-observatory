@@ -22,15 +22,16 @@ jobs:
           file "$JCODE_BIN"
           export JCODE_BIN
           sudo unshare --net runuser -u "$(id -un)" -- env -i PATH=/usr/bin:/bin HOME="$PWD/scratch" JCODE_BIN="$JCODE_BIN" bash -eu <<'SH'
-          timeout 8 "$JCODE_BIN" --version > out/version.txt
-          grep -q 0.65.0 out/version.txt
-          for command in root run restart acp version; do
+          timeout 8 "$JCODE_BIN" --version > out/build-version.txt
+          grep -Eq '^jcode[^[:space:]]* 0\.65\.0([[:space:]]|$)' out/build-version.txt
+          for command in root run restart acp version auth-test; do
             if [ "$command" = root ]; then
               timeout 8 "$JCODE_BIN" --help > "out/$command.txt"
             else
               timeout 8 "$JCODE_BIN" "$command" --help > "out/$command.txt"
             fi
           done
+          timeout 8 "$JCODE_BIN" restart save --help > out/restart-save.txt
           status=0
           timeout 8 "$JCODE_BIN" run --json --ndjson hello >out/conflict.txt 2>&1 || status=$?
           test "$status" = 2
