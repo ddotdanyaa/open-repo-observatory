@@ -60,3 +60,9 @@ def test_double_clock_reset_boundary():
     assert exc.value.period_remaining==1
     t[0]=10
     assert f()
+
+def test_two_functions_one_counter():
+    gate=limits(calls=1,period=10,clock=lambda:0)
+    assert gate(lambda:1)()==1
+    with pytest.raises(RateLimitException):
+        gate(lambda:2)()

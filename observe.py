@@ -27,7 +27,12 @@ def record(raw, name):
                 label=ast.unparse(node.func)
             if kind=='import':
                 label=ast.unparse(node)
-            item['events'].append(dict(kind=kind,label=label,line=node.lineno,end=node.end_lineno))
+            event=dict(kind=kind,label=label,line=node.lineno,end=node.end_lineno)
+            if isinstance(node,(ast.If,ast.While)):
+                event['predicate']=ast.unparse(node.test)
+            if kind=='handler':
+                event['exception']=ast.unparse(node.type) if node.type else '*'
+            item['events'].append(event)
         item['events'].sort(key=lambda e:e['line'])
     except (SyntaxError,ValueError,RecursionError,UnicodeError) as ex:
         item['error']=str(ex)

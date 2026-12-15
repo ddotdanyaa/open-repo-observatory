@@ -37,6 +37,14 @@ jobs:
           python -m pip install --only-binary=:all: pytest==8.3.5 decorator==5.2.1 py==1.11.0
           python -m pip freeze >results/packages.txt
           python -V >>results/packages.txt
+          if [[ "$PROJECT" = retry ]]; then
+            other=$(jq -r '.ratelimit[1]' pins.json)
+            git init -q peer
+            git -C peer fetch --depth 1 https://github.com/tomasbasham/ratelimit.git "$other"
+            git -C peer checkout --detach FETCH_HEAD
+            test "$(git -C peer rev-parse HEAD)" = "$other"
+            echo "$other" >results/peer.txt
+          fi
       - name: Run reviewed source tests and probes
         env:
           PROJECT: ${{ matrix.project }}
@@ -46,7 +54,7 @@ jobs:
           cd donor
           git diff --exit-code
           timeout 90 python -B -m pytest -c /dev/null -p no:cacheprovider --junitxml=../results/native.xml tests
-          timeout 90 python -B -m pytest -c /dev/null -p no:cacheprovider --junitxml=../results/probes.xml "../probes/${PROJECT}_probe.py"
+          PYTHONPATH="$PWD/../peer" timeout 90 python -B -m pytest -c /dev/null -p no:cacheprovider --junitxml=../results/probes.xml "../probes/${PROJECT}_probe.py"
           git diff --exit-code
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

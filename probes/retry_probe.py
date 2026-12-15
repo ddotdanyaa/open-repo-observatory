@@ -57,3 +57,44 @@ def test_tuple_without_cap():
     with patch('retry.api.time.sleep') as sleep, pytest.raises(OSError):
         retry_call(fail,tries=3,delay=1,backoff=2,jitter=(3,3),logger=None)
     assert [c.args for c in sleep.call_args_list]==[(1,),(5,)]
+
+def test_logger_can_mask_original_error():
+    class Broken:
+        def warning(self,*a):
+            raise RuntimeError('logger')
+    for logger,error,n in [(Broken(),RuntimeError,1),(None,ValueError,3)]:
+        effects=[]
+        def f():
+            effects.append('receipt')
+            raise ValueError()
+        with pytest.raises(error):
+            retry_call(f,tries=3,logger=logger)
+        assert effects==['receipt']*n
+
+def test_final_failure_does_not_undo_writes():
+    writes=[]
+    def f():
+        writes.append(1)
+        raise ValueError()
+    with pytest.raises(ValueError):
+        retry_call(f,tries=2,logger=None)
+    assert writes==[1,1]
+
+def test_reverse_order_changes_effect_count():
+    from ratelimit import limits,RateLimitException
+    for outside in (True,False):
+        calls=[]
+        def f():
+            calls.append(1)
+            if len(calls)==1:
+                raise ValueError()
+            return 'ok'
+        limit=limits(calls=1,period=10,clock=lambda:0)
+        repeat=retry(tries=2,logger=None)
+        if outside:
+            assert limit(repeat(f))()=='ok'
+            assert calls==[1,1]
+        else:
+            with pytest.raises(RateLimitException):
+                repeat(limit(f))()
+            assert calls==[1]
