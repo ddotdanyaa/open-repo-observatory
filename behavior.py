@@ -63,7 +63,7 @@ class Experiment(unittest.TestCase):
                 text=original(code,node)
                 guard='if is_token_limit_exceeded(e, configurable.research_model) or True:'
                 self.assertEqual(text.count(guard),1)
-                return text.replace(guard,'if False:') if disabled else text
+                return text.replace(guard,guard.replace('or True','and False')) if disabled else text
             with patch.object(ast,'get_source_segment',segment):
                 entered,done,r=test.exercise(['A','broken'])
             self.assertEqual((entered,done),(['A','broken'],['A']))
