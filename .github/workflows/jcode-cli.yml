@@ -1,0 +1,40 @@
+name: Public CLI behavior at the pinned release
+on:
+  push:
+    branches: [discovery-cli]
+permissions: {}
+jobs:
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect the released parser with isolated network and empty configuration
+        shell: bash
+        run: |
+          set -eu
+          curl --retry 2 -fsSL https://github.com/1jehuang/jcode/releases/download/v0.65.0/jcode-linux-x86_64.tar.gz -o release.tar.gz
+          echo "f3932156923ad0c61a6e4aa26c3f539c4647d9c0f6a695834cf3f7d856455808  release.tar.gz" | sha256sum -c
+          mkdir unpack scratch out
+          tar xf release.tar.gz -C unpack
+          export JCODE_BIN=$(find "$PWD/unpack" -type f -name jcode | head -1)
+          sudo unshare --net runuser -u "$(id -un)" -- env -i PATH=/usr/bin:/bin HOME="$PWD/scratch" JCODE_BIN="$JCODE_BIN" bash -eu <<'SH'
+          timeout 8 "$JCODE_BIN" --version > out/version.txt
+          grep -q 0.65.0 out/version.txt
+          for command in root run restart acp version; do
+            if [ "$command" = root ]; then
+              timeout 8 "$JCODE_BIN" --help > "out/$command.txt"
+            else
+              timeout 8 "$JCODE_BIN" "$command" --help > "out/$command.txt"
+            fi
+          done
+          status=0
+          timeout 8 "$JCODE_BIN" run --json --ndjson hello >out/conflict.txt 2>&1 || status=$?
+          test "$status" = 2
+          grep -q 'cannot be used with' out/conflict.txt
+          printf '%s\n' "$status" >out/conflict-code.txt
+          SH
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cli
+          path: out
