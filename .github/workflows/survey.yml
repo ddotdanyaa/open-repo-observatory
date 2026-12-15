@@ -1,0 +1,28 @@
+name: Check public Git trees
+on:
+  push:
+    branches: [survey]
+    paths: ['survey.py','targets.json','.github/workflows/survey.yml']
+permissions:
+  contents: read
+jobs:
+  metadata:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3]
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 survey.py ${{ matrix.shard }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: trees-${{ matrix.shard }}
+          path: survey.json
+          if-no-files-found: error
