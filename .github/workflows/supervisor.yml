@@ -1,0 +1,29 @@
+name: Check two concurrent results
+on:
+  push:
+    branches: [survey]
+    paths: ['check_supervisor.py','.github/workflows/supervisor.yml']
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          sha=1b7d2e80db9faa586165c60e09096dbbfd483a64
+          git init -q donor
+          git -C donor fetch --depth 1 https://github.com/langchain-ai/open_deep_research.git "$sha"
+          git -C donor checkout --detach FETCH_HEAD
+          test "$(git -C donor rev-parse HEAD)" = "$sha"
+          python3 -I check_supervisor.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: supervisor
+          path: supervisor.json
+          if-no-files-found: error
