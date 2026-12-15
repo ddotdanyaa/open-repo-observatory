@@ -22,6 +22,41 @@ def extract(file,digest,cls,methods,disable=False):
     return env
 
 class Experiment(unittest.TestCase):
+    def test_restart(self):
+        begin=extract('swe.py','d6cdf7ac66a6509ceba08e3541b856f0734acf79f9a485ed8a6e2c72f0d211a8','RetryAgent',['_next_attempt'])['_next_attempt']
+        restart=extract('environment.py','cc2631890aaba56a648a2bdeef6019b7c2f29a171daba6e704adbfb57ff99c7a','SWEEnv',['hard_reset'])['hard_reset']
+        for fail in (False,True):
+            events=[]
+            def start():
+                events.append('start')
+                if fail:raise ConnectionError()
+            env=NS(close=lambda:events.append('close'),start=start)
+            env.hard_reset=MethodType(restart,env)
+            obj=NS(_i_attempt=0,_env=env,_setup_agent=lambda:events.append('setup'))
+            if fail:
+                with self.assertRaises(ConnectionError):begin(obj)
+            else:begin(obj)
+            self.assertEqual(events,['close','start']+([] if fail else ['setup']))
+            self.assertEqual(obj._i_attempt,1)
+            measure['restart-'+str(fail)]=[obj._i_attempt,events]
+    def test_actions(self):
+        run=extract('mini.py','e8ef8aa365942d739c2ec5cb0879f60f377d2dc2de8ec670aaedf3bafb45a4c2','DefaultAgent',['execute_actions'])['execute_actions']
+        for fail in (False,True):
+            events=[]
+            def execute(a):
+                events.append(a)
+                obj.cost=12
+                if fail and a=='B':raise ConnectionError()
+                return a
+            obj=NS(env=NS(execute=execute),cost=9,config=NS(cost_limit=10),model=Mock(),add_messages=Mock(),get_template_vars=dict)
+            obj.model.format_observation_messages.return_value=['ok']
+            msg=dict(extra=dict(actions=['A','B','C']))
+            if fail:
+                with self.assertRaises(ConnectionError):run(obj,msg)
+            else:run(obj,msg)
+            self.assertEqual(events,['A','B'] if fail else ['A','B','C'])
+            self.assertEqual(obj.add_messages.call_count,int(not fail))
+            measure['actions-'+str(fail)]=[events,obj.add_messages.call_count]
     def test_swe(self):
         for cost,error,disabled,expected in [(11,None,0,'step'),(12,None,0,'submit'),(12,None,336,'step'),(1,ConnectionError,0,'submit'),(1,Stop,0,'stop')]:
             agent=Mock()
