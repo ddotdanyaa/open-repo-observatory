@@ -1,0 +1,56 @@
+name: Public graph check
+on:
+  push:
+    branches: [cbm-trial]
+permissions: {}
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repo: SWE-agent/SWE-agent
+            sha: 3ea751c087f32b16e039a2233dd6eefecef325d5
+          - repo: SWE-agent/mini-swe-agent
+            sha: 04d809ceab9df28f9adaed044884180159172930
+          - repo: langchain-ai/open_deep_research
+            sha: 1b7d2e80db9faa586165c60e09096dbbfd483a64
+    steps:
+      - run: |
+          set -eu
+          curl -fsSL --retry 2 https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.13.0/codebase-memory-mcp-linux-amd64-portable.tar.gz > bin.tar.gz
+          echo "1d5faa15a19db9237fc5ccba5820f9c8c097b9e5001e28e99df7af98614c7681  bin.tar.gz" | sha256sum -c
+          tar xf bin.tar.gz
+          exe=$(find "$PWD" -type f -name codebase-memory-mcp | head -1)
+          git init -q sample
+          git -C sample fetch -q --depth=1 https://github.com/${{ matrix.repo }}.git ${{ matrix.sha }}
+          git -C sample checkout --detach FETCH_HEAD
+          test "$(git -C sample rev-parse HEAD)" = "${{ matrix.sha }}"
+          export CBM_CACHE_DIR="$RUNNER_TEMP/graphs"
+          mkdir out
+          time "$exe" cli index_repository --repo-path "$PWD/sample" --format json > out/index.json
+          head -c 700 out/index.json
+          python3 - <<'PY'
+          import sqlite3,os,json,pathlib
+          for p in pathlib.Path(os.environ['CBM_CACHE_DIR']).rglob('*'):
+              if not p.is_file() or p.suffix not in ('.db','.sqlite','.sqlite3'):continue
+              c=sqlite3.connect(p.as_uri()+'?mode=ro',uri=True)
+              tables={x[0] for x in c.execute("select name from sqlite_master where type='table'")}
+              print(p.name,sorted(tables)[:15])
+              if not {'nodes','edges'}<=tables:continue
+              for t in ['nodes','edges']:
+                  cols=[s[1] for s in c.execute('pragma table_info('+t+')')]
+                  print(cols)
+                  fields=[x for x in cols if x in 'id name label type file_path qualified_name start_line end_line source target source_id target_id from_id to_id kind'.split()]
+                  data=[dict(zip(fields,x)) for x in c.execute('select '+','.join(fields)+' from '+t)]
+                  print(t,len(data))
+                  pathlib.Path('out/'+t+'.json').write_text(json.dumps(data))
+          assert pathlib.Path('out/edges.json').exists()
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: graph-${{ matrix.sha }}
+          path: out
