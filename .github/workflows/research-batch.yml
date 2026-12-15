@@ -1,0 +1,79 @@
+name: Research corpus graphs
+on:
+  push:
+    branches: ['research-batch-*']
+    paths: ['targets.json', '.github/workflows/research-batch.yml']
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.manifest.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: manifest
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          rows=json.loads(Path('targets.json').read_text())
+          assert isinstance(rows,list) and 1 <= len(rows) <= 256, 'GitHub matrix size'
+          assert all(set(r)=={'repo','sha'} and
+                     re.fullmatch(r'[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+',r['repo']) and
+                     re.fullmatch('[a-f0-9]{40}',r['sha']) for r in rows), 'Invalid public pin'
+          assert len({(r['repo'].lower(),r['sha']) for r in rows})==len(rows), 'Duplicate pin'
+          for i,row in enumerate(rows):
+              row['slot']=i
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('matrix='+json.dumps({'include':rows},separators=(',',':'))+'\n')
+          PY
+  index:
+    needs: manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.manifest.outputs.matrix) }}
+    steps:
+      - run: |
+          set -eu
+          curl -fsSL --retry 2 https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.13.0/codebase-memory-mcp-linux-amd64-portable.tar.gz > bin.tar.gz
+          echo "1d5faa15a19db9237fc5ccba5820f9c8c097b9e5001e28e99df7af98614c7681  bin.tar.gz" | sha256sum -c
+          tar xf bin.tar.gz
+          exe=$(find "$PWD" -type f -name codebase-memory-mcp | head -1)
+          git init -q sample
+          git -C sample fetch -q --depth=1 https://github.com/${{ matrix.repo }}.git ${{ matrix.sha }}
+          git -C sample checkout --detach FETCH_HEAD
+          test "$(git -C sample rev-parse HEAD)" = "${{ matrix.sha }}"
+          export CBM_CACHE_DIR="$RUNNER_TEMP/graphs"
+          mkdir out
+          git -C sample ls-tree -r "${{ matrix.sha }}" > out/files.txt
+          jq -n --arg repo "${{ matrix.repo }}" --arg revision "${{ matrix.sha }}" --arg run "$GITHUB_RUN_ID" --arg head "$GITHUB_SHA" '{repo:$repo,revision:$revision,run:$run,head:$head}' >out/identity.json
+          time "$exe" cli index_repository --repo-path "$PWD/sample" > out/index.json
+          find "$CBM_CACHE_DIR" -type f | head -30
+          head -c 700 out/index.json
+          python3 - <<'PY'
+          import sqlite3,os,json,pathlib
+          for p in pathlib.Path(os.environ['CBM_CACHE_DIR']).rglob('*'):
+              if not p.is_file() or p.suffix not in ('.db','.sqlite','.sqlite3'):continue
+              c=sqlite3.connect(p.as_uri()+'?mode=ro',uri=True)
+              tables={x[0] for x in c.execute("select name from sqlite_master where type='table'")}
+              print(p.name,sorted(tables)[:15])
+              if not {'nodes','edges'}<=tables:continue
+              for t in ['nodes','edges']:
+                  cols=[s[1] for s in c.execute('pragma table_info('+t+')')]
+                  print(cols)
+                  fields=[x for x in cols if x in 'id name label type file_path qualified_name start_line end_line source target source_id target_id from_id to_id kind'.split()]
+                  data=[dict(zip(fields,x)) for x in c.execute('select '+','.join(fields)+' from '+t)]
+                  print(t,len(data))
+                  pathlib.Path('out/'+t+'.json').write_text(json.dumps(data))
+          assert pathlib.Path('out/edges.json').exists()
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: graph-${{ matrix.slot }}-${{ matrix.sha }}
+          path: out
