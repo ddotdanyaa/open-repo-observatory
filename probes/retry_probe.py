@@ -98,3 +98,39 @@ def test_reverse_order_changes_effect_count():
             with pytest.raises(RateLimitException):
                 repeat(limit(f))()
             assert calls==[1]
+
+def test_before_and_after_binding():
+    assert retry_call(lambda:3,fargs=0,tries=1)==3
+    with pytest.raises(TypeError):
+        retry_call(lambda:3,fargs=1,tries=0)
+    calls=[]
+    def body():
+        calls.append(0)
+        raise TypeError('inside')
+    with pytest.raises(TypeError,match='inside'):
+        retry_call(body,tries=2,logger=None)
+    assert len(calls)==2
+
+def test_deferred_results_are_not_retried():
+    import asyncio
+    calls=[]
+    async def later():
+        calls.append('async')
+        raise OSError()
+    def items():
+        calls.append('generator')
+        raise OSError()
+        yield 1
+    with pytest.raises(OSError):
+        asyncio.run(retry_call(later,tries=2))
+    with pytest.raises(OSError):
+        next(retry_call(items,tries=2))
+    assert calls==['async','generator']
+
+def test_bad_delays_replace_failure():
+    def fail():raise OSError()
+    for bad in [(1,),[1,2]]:
+        with pytest.raises(TypeError):
+            retry_call(fail,tries=2,jitter=bad,logger=None)
+    with pytest.raises(ValueError):
+        retry_call(fail,tries=2,delay=-1,logger=None)

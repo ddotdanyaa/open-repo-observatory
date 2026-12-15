@@ -66,3 +66,43 @@ def test_two_functions_one_counter():
     assert gate(lambda:1)()==1
     with pytest.raises(RateLimitException):
         gate(lambda:2)()
+
+def test_fixed_window_and_clock_reads():
+    reads=[]
+    values=iter([0,9.9,10,10.1])
+    def clock():
+        reads.append(next(values))
+        return reads[-1]
+    gate=limits(calls=1,period=10,clock=clock)
+    call=gate(lambda:True)
+    assert call() and call()
+    assert reads==[0,9.9,10,10.1] and gate.last_reset==10.1
+
+def test_instance_method_shares_budget():
+    class Client:
+        @limits(calls=1,clock=lambda:1)
+        def f(self):return True
+    assert Client().f()
+    with pytest.raises(RateLimitException):
+        Client().f()
+
+def test_nonpositive_period_and_rewind():
+    for period in (0,-1):
+        fn=limits(calls=1,period=period,clock=lambda:0)(lambda:True)
+        assert fn() and fn()
+    t=[2]
+    f=limits(calls=1,period=10,clock=lambda:t[0])(lambda:True)
+    assert f()
+    t[0]=1
+    with pytest.raises(RateLimitException) as e:
+        f()
+    assert e.value.period_remaining==11
+
+def test_explicit_clock_and_silent_retry():
+    from ratelimit.utils import now
+    gate=limits(calls=1,period=100,clock=now(),raise_on_limit=False)
+    call=sleep_and_retry(gate(lambda:1))
+    assert call()==1
+    assert call() is None
+    with pytest.raises(ValueError):
+        sleep_and_retry(lambda:int('x'))()
