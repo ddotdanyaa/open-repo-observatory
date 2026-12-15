@@ -37,6 +37,12 @@ jobs:
           test "$status" = 2
           grep -q 'cannot be used with' out/conflict.txt
           printf '%s\n' "$status" >out/conflict-code.txt
+          timeout 8 "$JCODE_BIN" --no-update restart status >out/status-before.txt
+          grep -q 'No reboot snapshot saved' out/status-before.txt
+          timeout 8 "$JCODE_BIN" --no-update restart save --auto-restore >out/snapshot-save.txt
+          timeout 8 "$JCODE_BIN" --no-update restart status >out/status-after.txt
+          grep -Fx 'Sessions: 0' out/status-after.txt
+          grep -Fx 'Auto-restore on next plain startup: armed' out/status-after.txt
           SH
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
