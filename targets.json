@@ -1,14 +1,10 @@
 [
   {
-    "repo": "SWE-agent/SWE-agent",
-    "sha": "3ea751c087f32b16e039a2233dd6eefecef325d5"
+    "repo": "OpenHands/OpenHands",
+    "sha": "f5796b5200c273227bb159ec7c598d674789824a"
   },
   {
-    "repo": "SWE-agent/mini-swe-agent",
-    "sha": "04d809ceab9df28f9adaed044884180159172930"
-  },
-  {
-    "repo": "pytest-dev/pluggy",
-    "sha": "b282bc0d92e1eb51838d2e1d6d78609fc40ba598"
+    "repo": "OpenHands/software-agent-sdk",
+    "sha": "a5d5a979468de9b1473649c7b9e96967053a6bc5"
   }
 ]
