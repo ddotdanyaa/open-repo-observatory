@@ -30,7 +30,9 @@ jobs:
           test "$(git -C sample rev-parse HEAD)" = "${{ matrix.sha }}"
           export CBM_CACHE_DIR="$RUNNER_TEMP/graphs"
           mkdir out
-          time "$exe" cli index_repository --repo-path "$PWD/sample" --format json > out/index.json
+          git -C sample ls-tree -r HEAD > out/files.txt
+          time "$exe" cli index_repository --repo-path "$PWD/sample" > out/index.json
+          find "$CBM_CACHE_DIR" -type f | head -30
           head -c 700 out/index.json
           python3 - <<'PY'
           import sqlite3,os,json,pathlib
