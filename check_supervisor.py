@@ -15,6 +15,10 @@ class Observations(unittest.TestCase):
     def exercise(self,names):
         entered=[]
         completed=[]
+        caught=[]
+        def detect(exc,model):
+            caught.append(type(exc).__name__)
+            return False
         class Worker:
             async def ainvoke(self,data,options):
                 topic=data['research_topic']
@@ -26,8 +30,8 @@ class Observations(unittest.TestCase):
                 return dict(compressed_research=topic,raw_notes=['note-'+topic])
         env=dict(Configuration=SimpleNamespace(from_runnable_config=lambda cfg:cfg),
                  END='END',Command=SimpleNamespace,ToolMessage=SimpleNamespace,asyncio=asyncio,
-                 researcher_subgraph=Worker(),HumanMessage=str,
-                 is_token_limit_exceeded=lambda e,model:False,get_notes_from_tool_calls=lambda m:['previous'])
+                 researcher_subgraph=Worker(),HumanMessage=SimpleNamespace,
+                 is_token_limit_exceeded=detect,get_notes_from_tool_calls=lambda m:['previous'])
         raw=Path('donor/src/open_deep_research/deep_researcher.py').read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(),DIGEST)
         source=raw.decode()
@@ -41,7 +45,8 @@ class Observations(unittest.TestCase):
         state=dict(supervisor_messages=[SimpleNamespace(tool_calls=calls)],research_brief='brief')
         result=asyncio.run(env['supervisor_tools'](state,cfg))
         results[self._testMethodName]=dict(entered=entered,completed=completed,goto=result.goto,
-                                          update=result.update)
+                                          update=result.update,caught=caught)
+        self.assertEqual(caught,['ConnectionError'] if 'broken' in names else [])
         return entered,completed,result
     def test_control(self):
         _,done,r=self.exercise(['A','B'])
