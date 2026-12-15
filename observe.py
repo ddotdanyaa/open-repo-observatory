@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 
 NODES = {ast.ClassDef:'class',ast.FunctionDef:'def',ast.AsyncFunctionDef:'async',
          ast.If:'condition',ast.While:'loop',ast.For:'loop',ast.Try:'try',
+         ast.Match:'match',ast.TryStar:'try_star',ast.AsyncFor:'async_for',ast.AsyncWith:'async_with',
          ast.ExceptHandler:'handler',ast.Raise:'raise',ast.With:'with',
          ast.Call:'call',ast.Import:'import',ast.ImportFrom:'import',ast.Return:'return'}
 
@@ -30,6 +31,11 @@ def record(raw, name):
             event=dict(kind=kind,label=label,line=node.lineno,end=node.end_lineno)
             if isinstance(node,(ast.If,ast.While)):
                 event['predicate']=ast.unparse(node.test)
+            if isinstance(node,ast.Match):
+                event['subject']=ast.unparse(node.subject)
+                event['cases']=[{'pattern':ast.unparse(case.pattern),
+                                 'guard':ast.unparse(case.guard) if case.guard else None}
+                                for case in node.cases]
             if kind=='handler':
                 event['exception']=ast.unparse(node.type) if node.type else '*'
             item['events'].append(event)
