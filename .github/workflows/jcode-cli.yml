@@ -16,7 +16,11 @@ jobs:
           echo "f3932156923ad0c61a6e4aa26c3f539c4647d9c0f6a695834cf3f7d856455808  release.tar.gz" | sha256sum -c
           mkdir unpack scratch out
           tar xf release.tar.gz -C unpack
-          export JCODE_BIN=$(find "$PWD/unpack" -type f -name jcode | head -1)
+          find unpack -maxdepth 3 -type f | head -30
+          JCODE_BIN=$(find "$PWD/unpack" -type f \( -name jcode -o -name jcode-linux-x86_64 \) | head -1)
+          test -n "$JCODE_BIN"
+          file "$JCODE_BIN"
+          export JCODE_BIN
           sudo unshare --net runuser -u "$(id -un)" -- env -i PATH=/usr/bin:/bin HOME="$PWD/scratch" JCODE_BIN="$JCODE_BIN" bash -eu <<'SH'
           timeout 8 "$JCODE_BIN" --version > out/version.txt
           grep -q 0.65.0 out/version.txt
