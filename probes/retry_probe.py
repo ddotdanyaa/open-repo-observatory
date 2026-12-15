@@ -41,3 +41,19 @@ def test_negative_limit_until_success():
             raise TimeoutError()
         return 42
     assert retry_call(f,tries=-2,logger=None)==42
+
+def test_forwarding_after_error():
+    received=[]
+    def call(x,*,y):
+        received.append((x,y))
+        if len(received)==1:
+            raise RuntimeError()
+        return x+y
+    assert retry_call(call,fargs=[3],fkwargs={'y':5},tries=2)==8
+    assert received==[(3,5),(3,5)]
+
+def test_tuple_without_cap():
+    def fail():raise OSError()
+    with patch('retry.api.time.sleep') as sleep, pytest.raises(OSError):
+        retry_call(fail,tries=3,delay=1,backoff=2,jitter=(3,3),logger=None)
+    assert [c.args for c in sleep.call_args_list]==[(1,),(5,)]

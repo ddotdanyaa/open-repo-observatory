@@ -38,6 +38,25 @@ def test_inner_exception_repeats_effect():
     assert writes==[1,1]
     pause.assert_called_once_with(3)
 
-def test_separate_instances_have_separate_budget():
+def test_default_clock_defect_at_pinned_commit():
+    # Characterize the failed user path from the initial run. Not a product pass.
+    calls=[]
+    f=limits(calls=1)(lambda:calls.append(1))
+    with pytest.raises(TypeError,match="unsupported operand type"):
+        f()
+    assert calls==[]
+
+def test_separate_instances_have_separate_budget_with_numeric_clock():
     def service():return True
-    assert all(limits(calls=1)(service)() for i in range(2))
+    assert all(limits(calls=1,clock=lambda:0)(service)() for i in range(2))
+
+def test_double_clock_reset_boundary():
+    t=[0]
+    f=limits(calls=1,period=10,clock=lambda:t[0])(lambda:True)
+    assert f()
+    t[0]=9
+    with pytest.raises(RateLimitException) as exc:
+        f()
+    assert exc.value.period_remaining==1
+    t[0]=10
+    assert f()
